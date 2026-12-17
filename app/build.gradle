@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+def env = { String k, String d -> (System.getenv(k) ?: d) }
+def q = { String s -> '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+
+android {
+    namespace 'id.desa.mutiara.persatuanduka'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId env('APP_ID', 'id.desa.mutiara.persatuanduka')
+        minSdk 21
+        targetSdk 34
+        versionCode Integer.parseInt(env('VERSION_CODE', '1'))
+        versionName env('VERSION_NAME', '1.0.0')
+        buildConfigField 'String', 'APP_URL', q(env('APP_URL', 'https://script.google.com/'))
+        buildConfigField 'String', 'REPO', q(env('GITHUB_REPOSITORY', ''))
+        resValue 'string', 'app_name', env('APP_NAME', 'Persatuan Duka')
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(env('KS_FILE', 'persatuanduka.p12'))
+            storePassword env('KS_PASS', 'changeit')
+            keyAlias env('KS_ALIAS', 'persatuanduka')
+            keyPassword env('KS_PASS', 'changeit')
+            storeType 'pkcs12'
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

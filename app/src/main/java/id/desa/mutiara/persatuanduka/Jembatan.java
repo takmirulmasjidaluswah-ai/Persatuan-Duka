@@ -46,4 +46,14 @@ class Jembatan {
     public void muatUlang() {
         a.muatUlang();
     }
+
+    @JavascriptInterface
+    public void siap() {
+        a.siap();
+    }
+
+    @JavascriptInterface
+    public void simpanLaunch(String tema, String nama, String logo) {
+        a.simpanLaunch(tema, nama, logo);
+    }
 }

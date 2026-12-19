@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Membuat ikon aplikasi dari logo aplikasi (logo yang tersimpan di server). Logo diperkecil menjadi 60% dari kanvas ikon.
+"""Membuat ikon aplikasi dari logo aplikasi (logo yang tersimpan di server). Seluruh logo selalu terlihat: logo diperkecil sampai lingkaran yang memuat seluruh bagian logo berdiameter 60% kanvas ikon
+(zona aman ikon adaptif Android), sehingga tidak terpotong oleh bentuk topeng apa pun (lingkaran, squircle, kotak bulat).
 
 Pemakaian: python3 make_icons.py <alamat /exec> <folder res> [logo_cadangan.png]
 Urutan sumber logo: 1) server (?aksi=logo)  2) berkas logo cadangan  3) gambar bawaan.
 """
-import base64, io, json, os, re, sys, urllib.request
+import base64, io, json, math, os, re, sys, urllib.request
 from PIL import Image, ImageDraw
 
 SKALA = 0.60   # logo menempati 60% kanvas ikon
@@ -44,17 +45,43 @@ def warna_latar(im):
     ada_transparan = im.getchannel('A').getextrema()[0] < 250
     if not ada_transparan:          # logo tanpa transparansi: pakai warna tepinya sebagai latar
         return px[:3]
+    if luminans(im) > 0.80:         # logo hampir putih: latar putih membuatnya hilang, pakai warna gelap
+        return (31, 78, 84)
     return (255, 255, 255)
+
+
+def jari_jari(logo):
+    """Jarak terjauh (piksel gambar) dari pusat logo ke piksel yang terlihat. Logo bulat: setengah lebar; logo kotak: setengah diagonal."""
+    w, h = logo.size
+    k = min(1.0, 160.0 / max(w, h))
+    a = logo.getchannel('A').resize((max(1, int(w * k)), max(1, int(h * k))), Image.BILINEAR)
+    aw, ah = a.size
+    px = a.load()
+    cx, cy = aw / 2.0, ah / 2.0
+    r = 0.0
+    for y in range(ah):
+        for x in range(aw):
+            if px[x, y] > 16:
+                dx = max(abs(x - cx), abs(x + 1 - cx))
+                dy = max(abs(y - cy), abs(y + 1 - cy))
+                r = max(r, math.hypot(dx, dy))
+    return max(r / k, 1.0)
 
 
 def tempel(kanvas, logo, skala=SKALA):
     s = kanvas.size[0]
-    kotak = int(round(s * skala))
+    f = (s * skala / 2.0) / jari_jari(logo)          # lingkaran pemuat logo = 60% kanvas
     w, h = logo.size
-    r = min(kotak / w, kotak / h)
-    nl = logo.resize((max(1, int(round(w * r))), max(1, int(round(h * r)))), Image.LANCZOS)
+    nl = logo.resize((max(1, int(round(w * f))), max(1, int(round(h * f)))), Image.LANCZOS)
     kanvas.alpha_composite(nl, ((s - nl.size[0]) // 2, (s - nl.size[1]) // 2))
     return kanvas
+
+
+def luminans(im):
+    px = [p for p in im.convert('RGBA').resize((64, 64)).getdata() if p[3] > 128]
+    if not px:
+        return 0.0
+    return sum((0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255.0 for p in px) / len(px)
 
 
 def main():
@@ -86,6 +113,9 @@ def main():
         bulat = Image.new('RGBA', (s, s), (0, 0, 0, 0))
         ImageDraw.Draw(bulat).ellipse((0, 0, s - 1, s - 1), fill=bg + (255,))
         tempel(bulat, logo).save(os.path.join(d, 'ic_launcher_round.png'))
+    aset = os.path.join(os.path.dirname(res.rstrip('/')), 'assets'); os.makedirs(aset, exist_ok=True)
+    k = min(1.0, 256.0 / max(logo.size))
+    logo.resize((max(1, int(logo.size[0] * k)), max(1, int(logo.size[1] * k))), Image.LANCZOS).save(os.path.join(aset, 'logo.png'))
     v = os.path.join(res, 'values'); os.makedirs(v, exist_ok=True)
     open(os.path.join(v, 'ic_launcher_background.xml'), 'w').write(
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#%02X%02X%02X</color>\n</resources>\n' % bg)

@@ -17,12 +17,15 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -37,14 +40,22 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
 
 /** Cangkang aplikasi: menampilkan aplikasi web (/exec) layar penuh tanpa spanduk, lengkap dengan notifikasi, cetak, dan pembaruan. */
 public class MainActivity extends Activity {
     private static final int REQ_BERKAS = 11;
     private static final int REQ_NOTIF = 12;
 
+    private FrameLayout root;
     private WebView web;
+    private WebView lch;
+    private long lchT0;
+    private boolean lchSelesai;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private static final String DAUN = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z\"/><path d=\"M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12\"/></svg>";
     private ProgressBar bar;
     private ValueCallback<Uri[]> pilihCb;
     private Uri fotoUri;
@@ -81,7 +92,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#1F4E54"));
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -89,6 +100,7 @@ public class MainActivity extends Activity {
         bar.setMax(100);
         root.addView(bar, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (int) (3 * getResources().getDisplayMetrics().density), Gravity.TOP));
         setContentView(root);
+        tampilLauncher();
         siapkanWeb();
         web.loadUrl(BuildConfig.APP_URL);
 
@@ -210,6 +222,8 @@ public class MainActivity extends Activity {
                 + "<button onclick='AndroidApp.muatUlang()' style='padding:12px 26px;font-size:16px;border:0;border-radius:10px;background:#1F4E54;color:#fff'>Coba lagi</button>"
                 + "</body></html>";
         web.loadDataWithBaseURL("about:blank", h, "text/html", "utf-8", null);
+        lchT0 = 0L;
+        tutupLauncher();
     }
 
     void muatUlang() {
@@ -219,6 +233,110 @@ public class MainActivity extends Activity {
                 web.loadUrl(BuildConfig.APP_URL);
             }
         });
+    }
+
+    // ---------- launcher animasi (tampilan sama dengan versi web) ----------
+    private byte[] bacaAsset(String nama) {
+        try {
+            InputStream in = getAssets().open(nama);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            return out.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String esc(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
+    private String htmlLauncher() throws Exception {
+        SharedPreferences sp = getSharedPreferences("pd", MODE_PRIVATE);
+        String tema = sp.getString("lch_tema", "");
+        String nama = sp.getString("lch_nama", getString(R.string.app_name));
+        String logo = sp.getString("lch_logo", "");
+        byte[] tpl = bacaAsset("launcher.html");
+        if (tpl == null) return "";
+        if (!logo.startsWith("data:image/")) {
+            byte[] png = bacaAsset("logo.png");
+            logo = png == null ? "" : "data:image/png;base64," + Base64.encodeToString(png, Base64.NO_WRAP);
+        }
+        String gambar = logo.length() > 0 ? "<img alt=\"\" src=\"" + logo + "\">" : DAUN;
+        String h = new String(tpl, "UTF-8");
+        return h.replace("__TEMA__", tema.matches("[a-z]{3,10}") ? tema : "")
+                .replace("__NAMA__", esc(nama))
+                .replace("<!--LCHLOGO-->", gambar);
+    }
+
+    private void tampilLauncher() {
+        try {
+            String h = htmlLauncher();
+            if (h.length() == 0) return;
+            lch = new WebView(this);
+            lch.setBackgroundColor(Color.parseColor("#0C2A2E"));
+            lch.setClickable(true);
+            lch.setVerticalScrollBarEnabled(false);
+            lch.setHorizontalScrollBarEnabled(false);
+            lch.getSettings().setJavaScriptEnabled(false);
+            lch.getSettings().setAllowFileAccess(false);
+            root.addView(lch, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            lchT0 = System.currentTimeMillis();
+            lch.loadDataWithBaseURL("https://localhost/", h, "text/html", "utf-8", null);
+            handler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    tutupLauncher();     // batas aman: launcher tidak boleh menutupi aplikasi selamanya
+                }
+            }, 25000L);
+        } catch (Throwable t) {
+            lch = null;
+        }
+    }
+
+    /** Dipanggil aplikasi web saat data siap. Launcher tampil minimal 1,8 detik lalu memudar sambil membesar. */
+    void siap() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                long tunggu = Math.max(0L, 1800L - (System.currentTimeMillis() - lchT0));
+                handler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        tutupLauncher();
+                    }
+                }, tunggu);
+            }
+        });
+    }
+
+    private void tutupLauncher() {
+        if (lch == null || lchSelesai) return;
+        lchSelesai = true;
+        final WebView v = lch;
+        v.animate().alpha(0f).scaleX(1.18f).scaleY(1.18f).setDuration(700L).withEndAction(new Runnable() {
+            @Override
+            public void run() {
+                root.removeView(v);
+                v.destroy();
+                lch = null;
+            }
+        }).start();
+    }
+
+    /** Menyimpan tema, nama, dan logo agar peluncuran berikutnya langsung memakai tampilan terbaru. */
+    void simpanLaunch(String tema, String nama, String logo) {
+        SharedPreferences.Editor ed = getSharedPreferences("pd", MODE_PRIVATE).edit();
+        if (tema != null && tema.matches("[a-z]{0,10}")) ed.putString("lch_tema", tema);
+        if (nama != null && nama.length() > 0 && nama.length() <= 60) ed.putString("lch_nama", nama);
+        if (logo != null && logo.startsWith("data:image/") && logo.length() < 200000
+                && logo.indexOf('"') < 0 && logo.indexOf('<') < 0 && logo.indexOf('\'') < 0) {
+            ed.putString("lch_logo", logo);
+        }
+        ed.apply();
     }
 
     // ---------- pilih foto / kamera ----------

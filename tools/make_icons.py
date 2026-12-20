@@ -78,10 +78,16 @@ def tempel(kanvas, logo, skala=SKALA):
 
 
 def luminans(im):
-    px = [p for p in im.convert('RGBA').resize((64, 64)).getdata() if p[3] > 128]
-    if not px:
-        return 0.0
-    return sum((0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255.0 for p in px) / len(px)
+    kecil = im.convert('RGBA').resize((64, 64))
+    px = kecil.load()
+    n, jumlah = 0, 0.0
+    for y in range(64):
+        for x in range(64):
+            r, g, b, a = px[x, y]
+            if a > 128:
+                n += 1
+                jumlah += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+    return jumlah / n if n else 0.0
 
 
 def main():

@@ -10,7 +10,7 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId env('APP_ID', 'id.mutiara.duka')
+        applicationId env('APP_ID', 'id.duka.sid')
         minSdk 21
         targetSdk 34
         versionCode Integer.parseInt(env('VERSION_CODE', '1'))

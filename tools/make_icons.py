@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 
 SKALA = 0.60   # logo menempati 60% kanvas ikon
 FG = {'mdpi': 108, 'hdpi': 162, 'xhdpi': 216, 'xxhdpi': 324, 'xxxhdpi': 432}   # lapisan depan ikon adaptif (108dp)
+TEMA = {'teal': '#1f4e54', 'biru': '#1b4f9c', 'hijau': '#2d6a3e', 'ungu': '#5b3a8c', 'marun': '#8a2b3a', 'gelap': '#172224'}   # sama dengan pilihan tema di aplikasi
 LG = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}      # ikon biasa (48dp)
 
 
@@ -22,7 +23,8 @@ def dari_server(url):
     m = re.match(r'^data:image/[a-z+.-]+;base64,(.+)$', d, re.S)
     if not m:
         raise ValueError('server belum menyimpan logo')
-    return Image.open(io.BytesIO(base64.b64decode(m.group(1)))).convert('RGBA')
+    tema = str(j.get('tema') or '').lower()
+    return Image.open(io.BytesIO(base64.b64decode(m.group(1)))).convert('RGBA'), (tema if tema in TEMA else '')
 
 
 def bawaan():
@@ -93,9 +95,10 @@ def luminans(im):
 def main():
     url, res = sys.argv[1], sys.argv[2]
     cadangan = sys.argv[3] if len(sys.argv) > 3 else ''
-    logo, sumber = None, ''
+    logo, sumber, tema = None, '', ''
     try:
-        logo, sumber = dari_server(url), 'server'
+        logo, tema = dari_server(url)
+        sumber = 'server'
     except Exception as e:
         print('Logo dari server tidak tersedia (%s).' % e)
     if logo is None and cadangan and os.path.exists(cadangan):
@@ -125,6 +128,11 @@ def main():
     v = os.path.join(res, 'values'); os.makedirs(v, exist_ok=True)
     open(os.path.join(v, 'ic_launcher_background.xml'), 'w').write(
         '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#%02X%02X%02X</color>\n</resources>\n' % bg)
+    warna = TEMA.get(tema or 'teal')
+    open(os.path.join(aset, 'tema.txt'), 'w').write(tema)
+    open(os.path.join(v, 'colors.xml'), 'w').write(
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="brand">%s</color>\n</resources>\n' % warna.upper())
+    print('Tema aplikasi: %s | warna status bar %s' % (tema or 'teal (bawaan)', warna))
     print('Ikon dibuat di', res)
 
 

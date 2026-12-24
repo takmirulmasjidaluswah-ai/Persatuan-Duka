@@ -93,7 +93,12 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#1F4E54"));
+        int warnaTema = warnaTema(temaAktif());
+        root.setBackgroundColor(warnaTema);
+        if (Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(warnaTema);
+            getWindow().setNavigationBarColor(warnaTema);
+        }
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -235,6 +240,29 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ---------- tema: warna latar, status bar, dan launcher mengikuti tema aplikasi ----------
+    private String temaAktif() {
+        String t = getSharedPreferences("pd", MODE_PRIVATE).getString("lch_tema", null);
+        if (t == null) {
+            byte[] b = bacaAsset("tema.txt");
+            t = b == null ? "" : new String(b).trim();
+        }
+        return t.matches("[a-z]{3,10}") ? t : "";
+    }
+
+    private static int warnaTema(String tema) {
+        if ("biru".equals(tema)) return Color.parseColor("#1B4F9C");
+        if ("hijau".equals(tema)) return Color.parseColor("#2D6A3E");
+        if ("ungu".equals(tema)) return Color.parseColor("#5B3A8C");
+        if ("marun".equals(tema)) return Color.parseColor("#8A2B3A");
+        if ("gelap".equals(tema)) return Color.parseColor("#172224");
+        return Color.parseColor("#1F4E54");
+    }
+
+    private static int gelapkan(int warna, float k) {
+        return Color.rgb(Math.round(Color.red(warna) * (1f - k)), Math.round(Color.green(warna) * (1f - k)), Math.round(Color.blue(warna) * (1f - k)));
+    }
+
     // ---------- launcher animasi (tampilan sama dengan versi web) ----------
     private byte[] bacaAsset(String nama) {
         try {
@@ -256,7 +284,7 @@ public class MainActivity extends Activity {
 
     private String htmlLauncher() throws Exception {
         SharedPreferences sp = getSharedPreferences("pd", MODE_PRIVATE);
-        String tema = sp.getString("lch_tema", "");
+        String tema = temaAktif();
         String nama = sp.getString("lch_nama", getString(R.string.app_name));
         String logo = sp.getString("lch_logo", "");
         byte[] tpl = bacaAsset("launcher.html");
@@ -277,7 +305,7 @@ public class MainActivity extends Activity {
             String h = htmlLauncher();
             if (h.length() == 0) return;
             lch = new WebView(this);
-            lch.setBackgroundColor(Color.parseColor("#0C2A2E"));
+            lch.setBackgroundColor(gelapkan(warnaTema(temaAktif()), 0.55f));
             lch.setClickable(true);
             lch.setVerticalScrollBarEnabled(false);
             lch.setHorizontalScrollBarEnabled(false);
